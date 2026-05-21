@@ -1,6 +1,23 @@
 const { db } = require("../../database.js");
 
 /**
+ * Escapes a field according to standard RFC 4180 CSV specifications.
+ * Wraps fields in double quotes if they contain commas, double quotes, or newlines.
+ * Escapes internal double quotes by doubling them.
+ * 
+ * @param {*} val 
+ * @returns {string} The safely escaped CSV cell value.
+ */
+function escapeCSVField(val) {
+    if (val === null || val === undefined) return '';
+    const str = String(val);
+    if (/[",\n\r]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+}
+
+/**
  * [GET] /api/download
  * 
  * @param {*} req 
@@ -8,8 +25,6 @@ const { db } = require("../../database.js");
  * @returns status code 200 and the csv file
  * @returns status code 500 and the error message
  */
-
-
 async function downloadData(req, res) {
     try {
         const query = `
@@ -24,8 +39,10 @@ async function downloadData(req, res) {
             });
         });
 
-        const rows = [
-            ["Task ID", "Subject", "Title", "Due At", "Status", "Priority", "Confidence Score", "Notes"],
+        const headers = ["Task ID", "Subject", "Title", "Due At", "Status", "Priority", "Confidence Score", "Notes"];
+        
+        const csvRows = [
+            headers.join(','),
             ...data.map(task => [
                 task.id,
                 task.subject_name,
@@ -34,11 +51,11 @@ async function downloadData(req, res) {
                 task.status,
                 task.priority,
                 task.confidence_score,
-                `"${(task.notes || '').replace(/"/g, '""')}"`
-            ])
+                task.notes
+            ].map(escapeCSVField).join(','))
         ];
 
-        const csvString = rows.map(row => row.join(',')).join('\n');
+        const csvString = csvRows.join('\n');
 
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', 'attachment; filename="study_data.csv"');
